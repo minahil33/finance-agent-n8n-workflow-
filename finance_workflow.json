@@ -1,0 +1,257 @@
+{
+  "name": "AI Personal Finance Agent",
+  "nodes": [
+    {
+      "parameters": { "options": {} },
+      "id": "a1b2c3d4-0001-4000-8000-000000000001",
+      "name": "When chat message received",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 0],
+      "webhookId": "5f1c9a7e-2b3d-4e6f-8a9b-0c1d2e3f4a5b"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8000/api/n8n/turn",
+        "options": {}
+      },
+      "id": "a1b2c3d4-0002-4000-8000-000000000002",
+      "name": "Start Turn",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [240, 0]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('When chat message received').item.json.chatInput }}",
+        "options": {
+          "systemMessage": "={{ $('Start Turn').item.json.system_prompt }}",
+          "maxIterations": 10
+        }
+      },
+      "id": "a1b2c3d4-0003-4000-8000-000000000003",
+      "name": "Finance AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [520, 0]
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-oss-120b",
+        "options": { "temperature": 0.2 }
+      },
+      "id": "a1b2c3d4-0004-4000-8000-000000000004",
+      "name": "Groq Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [300, 260]
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('When chat message received').item.json.sessionId }}",
+        "contextWindowLength": 10
+      },
+      "id": "a1b2c3d4-0005-4000-8000-000000000005",
+      "name": "Chat Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [460, 260]
+    },
+    {
+      "parameters": {
+        "toolDescription": "Save ONE normal (in-budget) expense. The system blocks it if it would push the budget below zero (returns blocked_by_budget=true). Call once per expense, only when amount, currency, description, category and date are known.",
+        "method": "POST",
+        "url": "http://127.0.0.1:8000/api/tools/add_expense",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "date", "value": "={{ $fromAI('date', 'Expense date in YYYY-MM-DD', 'string') }}" },
+            { "name": "description", "value": "={{ $fromAI('description', 'Short description such as Groceries', 'string') }}" },
+            { "name": "category", "value": "={{ $fromAI('category', 'One of Food, Transport, Shopping, Bills, Health, Education, Entertainment, Housing, Other', 'string') }}" },
+            { "name": "amount", "value": "={{ $fromAI('amount', 'Positive amount without currency symbol', 'number') }}" },
+            { "name": "currency", "value": "={{ $fromAI('currency', '3-letter currency code such as PKR or USD', 'string') }}" },
+            { "name": "payment_method", "value": "={{ $fromAI('payment_method', 'Cash, Card, Bank etc. Empty if not given', 'string', '') }}" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0006-4000-8000-000000000006",
+      "name": "Add Expense",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.2,
+      "position": [620, 260]
+    },
+    {
+      "parameters": {
+        "toolDescription": "Save ONE Extra (over-budget) expense in the separate Extra Spending section. Never counted in budgets. Only use when the user says it is extra or over budget, or chooses this after Add Expense was blocked.",
+        "method": "POST",
+        "url": "http://127.0.0.1:8000/api/tools/add_extra_expense",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "date", "value": "={{ $fromAI('date', 'Expense date in YYYY-MM-DD', 'string') }}" },
+            { "name": "description", "value": "={{ $fromAI('description', 'Short description', 'string') }}" },
+            { "name": "category", "value": "={{ $fromAI('category', 'One of Food, Transport, Shopping, Bills, Health, Education, Entertainment, Housing, Other', 'string') }}" },
+            { "name": "amount", "value": "={{ $fromAI('amount', 'Positive amount', 'number') }}" },
+            { "name": "currency", "value": "={{ $fromAI('currency', '3-letter currency code', 'string') }}" },
+            { "name": "payment_method", "value": "={{ $fromAI('payment_method', 'Cash, Card, Bank etc. Empty if not given', 'string', '') }}" },
+            { "name": "note", "value": "={{ $fromAI('note', 'Why it was extra, for example Emergency or Split from over-budget expense', 'string', '') }}" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0007-4000-8000-000000000007",
+      "name": "Add Extra Expense",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.2,
+      "position": [780, 260]
+    },
+    {
+      "parameters": {
+        "toolDescription": "Retrieve normal (in-budget) expenses with totals already calculated per currency and category. Use for spending questions and expense history.",
+        "method": "POST",
+        "url": "http://127.0.0.1:8000/api/tools/get_expenses",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "month", "value": "={{ $fromAI('month', 'Month in YYYY-MM, empty for all', 'string', '') }}" },
+            { "name": "category", "value": "={{ $fromAI('category', 'Category filter, empty for all', 'string', '') }}" },
+            { "name": "currency", "value": "={{ $fromAI('currency', 'Currency filter, empty for all', 'string', '') }}" },
+            { "name": "start_date", "value": "={{ $fromAI('start_date', 'Start date YYYY-MM-DD, empty if not needed', 'string', '') }}" },
+            { "name": "end_date", "value": "={{ $fromAI('end_date', 'End date YYYY-MM-DD, empty if not needed', 'string', '') }}" },
+            { "name": "include_records", "value": "={{ $fromAI('include_records', 'true to list individual expenses', 'boolean', false) }}" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0008-4000-8000-000000000008",
+      "name": "Get Expenses",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.2,
+      "position": [940, 260]
+    },
+    {
+      "parameters": {
+        "toolDescription": "Retrieve Extra (over-budget) expenses with totals. These are separate from budgets.",
+        "method": "POST",
+        "url": "http://127.0.0.1:8000/api/tools/get_extra_expenses",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "month", "value": "={{ $fromAI('month', 'Month in YYYY-MM, empty for all', 'string', '') }}" },
+            { "name": "category", "value": "={{ $fromAI('category', 'Category filter, empty for all', 'string', '') }}" },
+            { "name": "currency", "value": "={{ $fromAI('currency', 'Currency filter, empty for all', 'string', '') }}" },
+            { "name": "include_records", "value": "={{ $fromAI('include_records', 'true to list individual extra expenses', 'boolean', false) }}" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0009-4000-8000-000000000009",
+      "name": "Get Extra Expenses",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.2,
+      "position": [1100, 260]
+    },
+    {
+      "parameters": {
+        "toolDescription": "Complete month picture per currency: total spent, category breakdown, total budget, percent used, money still allowed (budget_room), safe daily spend, and Extra spending shown separately. Use for monthly reports and budget-left questions.",
+        "method": "POST",
+        "url": "http://127.0.0.1:8000/api/tools/get_month_overview",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "month", "value": "={{ $fromAI('month', 'Month in YYYY-MM', 'string') }}" },
+            { "name": "currency", "value": "={{ $fromAI('currency', 'Currency code, empty for all currencies', 'string', '') }}" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0010-4000-8000-000000000010",
+      "name": "Get Month Overview",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.2,
+      "position": [1260, 260]
+    },
+    {
+      "parameters": {
+        "toolDescription": "Create or update a monthly category budget. Two steps: first call with confirmed=false to get a preview and ask the user; only after the user agrees in a new message call again with identical values and confirmed=true. Refused if lower than what is already spent.",
+        "method": "POST",
+        "url": "http://127.0.0.1:8000/api/tools/set_budget",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "month", "value": "={{ $fromAI('month', 'Month in YYYY-MM', 'string') }}" },
+            { "name": "category", "value": "={{ $fromAI('category', 'One of Food, Transport, Shopping, Bills, Health, Education, Entertainment, Housing, Other', 'string') }}" },
+            { "name": "monthly_limit", "value": "={{ $fromAI('monthly_limit', 'Budget amount', 'number') }}" },
+            { "name": "currency", "value": "={{ $fromAI('currency', '3-letter currency code', 'string') }}" },
+            { "name": "confirmed", "value": "={{ $fromAI('confirmed', 'false for preview, true only after the user confirmed', 'boolean', false) }}" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0011-4000-8000-000000000011",
+      "name": "Set Budget",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.2,
+      "position": [1420, 260]
+    },
+    {
+      "parameters": {
+        "toolDescription": "Category budgets for a month with spent, remaining, percent_used and status (normal, warning, full).",
+        "method": "POST",
+        "url": "http://127.0.0.1:8000/api/tools/get_budgets",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "month", "value": "={{ $fromAI('month', 'Month in YYYY-MM', 'string') }}" },
+            { "name": "category", "value": "={{ $fromAI('category', 'Category filter, empty for all', 'string', '') }}" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0012-4000-8000-000000000012",
+      "name": "Get Budgets",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.2,
+      "position": [1580, 260]
+    },
+    {
+      "parameters": {
+        "toolDescription": "Exact arithmetic for any math not already returned by another tool, for example 300/4.",
+        "method": "POST",
+        "url": "http://127.0.0.1:8000/api/tools/calculate",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "expression", "value": "={{ $fromAI('expression', 'Arithmetic expression such as 300/4', 'string') }}" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0013-4000-8000-000000000013",
+      "name": "Calculate",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.2,
+      "position": [1740, 260]
+    }
+  ],
+  "connections": {
+    "When chat message received": { "main": [[{ "node": "Start Turn", "type": "main", "index": 0 }]] },
+    "Start Turn": { "main": [[{ "node": "Finance AI Agent", "type": "main", "index": 0 }]] },
+    "Groq Chat Model": { "ai_languageModel": [[{ "node": "Finance AI Agent", "type": "ai_languageModel", "index": 0 }]] },
+    "Chat Memory": { "ai_memory": [[{ "node": "Finance AI Agent", "type": "ai_memory", "index": 0 }]] },
+    "Add Expense": { "ai_tool": [[{ "node": "Finance AI Agent", "type": "ai_tool", "index": 0 }]] },
+    "Add Extra Expense": { "ai_tool": [[{ "node": "Finance AI Agent", "type": "ai_tool", "index": 0 }]] },
+    "Get Expenses": { "ai_tool": [[{ "node": "Finance AI Agent", "type": "ai_tool", "index": 0 }]] },
+    "Get Extra Expenses": { "ai_tool": [[{ "node": "Finance AI Agent", "type": "ai_tool", "index": 0 }]] },
+    "Get Month Overview": { "ai_tool": [[{ "node": "Finance AI Agent", "type": "ai_tool", "index": 0 }]] },
+    "Set Budget": { "ai_tool": [[{ "node": "Finance AI Agent", "type": "ai_tool", "index": 0 }]] },
+    "Get Budgets": { "ai_tool": [[{ "node": "Finance AI Agent", "type": "ai_tool", "index": 0 }]] },
+    "Calculate": { "ai_tool": [[{ "node": "Finance AI Agent", "type": "ai_tool", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "pinData": {}
+}
